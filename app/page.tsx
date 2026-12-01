@@ -72,6 +72,21 @@ export default function Page() {
       expenses: sprint.expenses.map((expense) => ({ ...expense, category: '', description: '', amount: 0 })),
     })))
   }
+  const shiftSprint = () => {
+    if (!window.confirm('Перенести данные каждого спринта на один спринт назад? Данные первого спринта будут удалены, а последняя таблица очищена.')) return
+    setSprints((current) => {
+      const lastSprint = current[5]
+      return [
+        ...current.slice(1),
+        {
+          ...lastSprint,
+          title: '',
+          income: 0,
+          expenses: lastSprint.expenses.map(() => ({ category: '', description: '', amount: 0 })),
+        },
+      ]
+    })
+  }
   const exportData = () => {
     const payload = { version: 1, exportedAt: new Date().toISOString(), sprints }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
@@ -118,7 +133,7 @@ export default function Page() {
           <footer><span>Расходы</span><span>{money(totals[sprintIndex].spent)}</span></footer>
         </article>)}
       </section>
-      <aside className="side-panel side-panel-right"><div className="header-meta"><span className="status-dot" /> <span>Сохранено локально</span></div><div className="backup-actions"><button className="reset-button" type="button" onClick={exportData}>Экспорт данных</button><label className="reset-button import-button">Импорт данных<input type="file" accept="application/json,.json" onChange={importData} /></label><button className="reset-button" type="button" onClick={resetAll}>Сбросить все значения</button></div></aside>
+      <aside className="side-panel side-panel-right"><div className="header-meta"><span className="status-dot" /> <span>Сохранено локально</span></div><div className="backup-actions"><button className="reset-button" type="button" onClick={shiftSprint}>Сдвинуть спринт</button><button className="reset-button" type="button" onClick={exportData}>Экспорт данных</button><label className="reset-button import-button">Импорт данных<input type="file" accept="application/json,.json" onChange={importData} /></label><button className="reset-button" type="button" onClick={resetAll}>Сбросить все значения</button></div></aside>
     </div>
   </main>
 }
