@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ChangeEvent } from 'react'
 
-type Expense = { category: string; description: string; amount: number }
-type Sprint = { title: string; expenses: Expense[]; income: number }
+type Expense = { category: string; description: string; amount: number | '' }
+type Sprint = { title: string; expenses: Expense[]; income: number | '' }
 
 const STORAGE_KEY = 'sprint-finance-dashboard'
 const sprintTitles = ['10 ноября — 25 ноября', '25 ноября — 10 декабря', '10 декабря — 25 декабря', '25 декабря — 10 января', '10 января — 25 января', '25 января — 10 февраля']
@@ -28,15 +28,16 @@ const safeNumber = (value: string) => {
   const parsed = Number(value.replace(/[^0-9-]/g, ''))
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
 }
+const normalizeAmount = (value: number | ''): number | '' => value === '' ? '' : Math.max(0, Number(value))
 
 function EditableCell({ value, type, onSave }: { value: string | number; type: 'text' | 'number'; onSave: (value: string) => void }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(String(value))
 
   useEffect(() => setDraft(String(value)), [value])
-  const commit = () => { setEditing(false); onSave(type === 'number' ? String(safeNumber(draft)) : draft.trim() || '—') }
+  const commit = () => { setEditing(false); onSave(type === 'number' ? (draft.trim() === '' ? '' : String(safeNumber(draft))) : draft.trim() || '—') }
   if (editing) return <input autoFocus className={`cell-input ${type === 'number' ? 'number' : ''}`} type={type === 'number' ? 'text' : 'text'} inputMode={type === 'number' ? 'numeric' : undefined} value={draft} onChange={(event) => setDraft(type === 'number' ? event.target.value.replace(/[^0-9]/g, '') : event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') commit(); if (event.key === 'Escape') { setDraft(String(value)); setEditing(false) } }} aria-label="Редактируемое поле" />
-  return <button className="editable" onClick={() => setEditing(true)}>{type === 'number' ? money(Number(value)) : value}</button>
+  return <button className="editable" onClick={() => setEditing(true)}>{type === 'number' ? (value === '' ? '' : money(Number(value))) : value}</button>
 }
 
 export default function Page() {
@@ -73,16 +74,17 @@ export default function Page() {
     })))
   }
   const shiftSprint = () => {
-    if (!window.confirm('Перенести данные каждого спринта на один спринт назад? Данные первого спринта будут удалены, а последняя таблица очищена.')) return
+    if (!window.confirm('Перенести данные каждого спринта на один спринт назад? Данные первого спринта будут удалены. В последней таблице сохранятся категории и описания из предыдущей, а суммы останутся пустыми.')) return
     setSprints((current) => {
       const lastSprint = current[5]
+      const previousSprint = current[4]
       return [
         ...current.slice(1),
         {
           ...lastSprint,
           title: '',
-          income: 0,
-          expenses: lastSprint.expenses.map(() => ({ category: '', description: '', amount: 0 })),
+          income: '',
+          expenses: previousSprint.expenses.map((expense) => ({ category: expense.category, description: expense.description, amount: '' })),
         },
       ]
     })
@@ -109,7 +111,7 @@ export default function Page() {
         if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.sprints) || parsed.sprints.length !== 6) throw new Error('Неверный формат')
         const valid = parsed.sprints.every((sprint: Sprint) => typeof sprint.title === 'string' && Number.isFinite(Number(sprint.income)) && Array.isArray(sprint.expenses) && sprint.expenses.length === 8 && sprint.expenses.every((expense: Expense) => typeof expense.category === 'string' && typeof expense.description === 'string' && Number.isFinite(Number(expense.amount))))
         if (!valid) throw new Error('Неверный формат')
-        setSprints(parsed.sprints.map((sprint: Sprint) => ({ ...sprint, income: Math.max(0, Number(sprint.income)), expenses: sprint.expenses.map((expense: Expense) => ({ ...expense, amount: Math.max(0, Number(expense.amount)) })) })))
+        setSprints(parsed.sprints.map((sprint: Sprint) => ({ ...sprint, income: normalizeAmount(sprint.income), expenses: sprint.expenses.map((expense: Expense) => ({ ...expense, amount: normalizeAmount(expense.amount) })) })))
       } catch { window.alert('Не удалось импортировать файл: проверьте, что это JSON-экспорт этого дашборда.') }
     }
     reader.onerror = () => window.alert('Не удалось прочитать файл.')
@@ -124,8 +126,8 @@ export default function Page() {
           <table><caption><EditableCell value={sprint.title} type="text" onSave={(value) => updateSprint(sprintIndex, { title: value })} /><span className="sprint-number">0{sprintIndex + 1}</span></caption>
             <thead><tr><th>Категория</th><th>Описание</th><th className="amount">Сумма</th></tr></thead>
             <tbody>
-              {sprint.expenses.map((expense, expenseIndex) => <tr key={expenseIndex} className={expenseIndex === 7 ? 'savings-source' : ''}><td><EditableCell value={expense.category} type="text" onSave={(value) => updateExpense(sprintIndex, expenseIndex, { category: value })} /></td><td><EditableCell value={expense.description} type="text" onSave={(value) => updateExpense(sprintIndex, expenseIndex, { description: value })} /></td><td className="amount"><EditableCell value={expense.amount} type="number" onSave={(value) => updateExpense(sprintIndex, expenseIndex, { amount: safeNumber(value) })} /></td></tr>)}
-              <tr className="income-row summary-row"><td><span>Доход</span></td><td><span className="muted">за спринт</span></td><td className="amount"><EditableCell value={sprint.income} type="number" onSave={(value) => updateSprint(sprintIndex, { income: safeNumber(value) })} /></td></tr>
+              {sprint.expenses.map((expense, expenseIndex) => <tr key={expenseIndex} className={expenseIndex === 7 ? 'savings-source' : ''}><td><EditableCell value={expense.category} type="text" onSave={(value) => updateExpense(sprintIndex, expenseIndex, { category: value })} /></td><td><EditableCell value={expense.description} type="text" onSave={(value) => updateExpense(sprintIndex, expenseIndex, { description: value })} /></td><td className="amount"><EditableCell value={expense.amount} type="number" onSave={(value) => updateExpense(sprintIndex, expenseIndex, { amount: value === '' ? '' : safeNumber(value) })} /></td></tr>)}
+              <tr className="income-row summary-row"><td><span>Доход</span></td><td><span className="muted">за спринт</span></td><td className="amount"><EditableCell value={sprint.income} type="number" onSave={(value) => updateSprint(sprintIndex, { income: value === '' ? '' : safeNumber(value) })} /></td></tr>
               <tr className="total-row balance-row summary-row"><td><span className="balance-row-text">Остаток</span></td><td><span className="muted">доступно</span></td><td className="amount"><strong>{money(totals[sprintIndex].balance)}</strong></td></tr>
               <tr className="total-row savings-row summary-row"><td><span className="savings-row-text">Накопления</span></td><td><span className="muted">всего</span></td><td className="amount"><strong>{money(totals[sprintIndex].savings)}</strong></td></tr>
             </tbody>
